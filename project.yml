@@ -1,0 +1,143 @@
+name: Stillhedge
+options:
+  bundleIdPrefix: nl.rensjaspers
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+  localPackagesGroup: Packages
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+packages:
+  StillhedgeKit:
+    path: Packages/StillhedgeKit
+targets:
+  Stillhedge:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - {path: LICENSE, buildPhase: resources, type: file}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: App/Info.plist
+      properties: &sharedInfo
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, nl]
+        AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
+        AppBundleIdentifier: $(APP_BUNDLE_IDENTIFIER)
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIBackgroundModes: [fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers: [$(APP_BUNDLE_IDENTIFIER).refresh, $(APP_BUNDLE_IDENTIFIER).maintenance]
+    entitlements:
+      path: App/Stillhedge.entitlements
+      properties:
+        com.apple.developer.networking.networkextension: [packet-tunnel-provider]
+        com.apple.security.application-groups: [$(APP_GROUP_IDENTIFIER)]
+    dependencies:
+      - target: PacketTunnel
+      - target: Widgets
+      - {package: StillhedgeKit, product: SharedModels}
+      - {package: StillhedgeKit, product: FilteringCore}
+      - {package: StillhedgeKit, product: Storage}
+      - {package: StillhedgeKit, product: FilterListManager}
+      - {package: StillhedgeKit, product: Diagnostics}
+  PacketTunnel:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Extensions/PacketTunnel
+      - path: Shared/AppIdentity.swift
+      - path: Shared/SharedSignal.swift
+      - path: Shared/WidgetRefresher.swift
+      - path: Shared/InfoPlist.xcstrings
+      - path: Shared/PrivacyInfo.xcprivacy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).tunnel
+        APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: Extensions/PacketTunnel/Info.plist
+      properties:
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
+        AppBundleIdentifier: $(APP_BUNDLE_IDENTIFIER)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
+    entitlements:
+      path: Extensions/PacketTunnel/PacketTunnel.entitlements
+      properties:
+        com.apple.developer.networking.networkextension: [packet-tunnel-provider]
+        com.apple.security.application-groups: [$(APP_GROUP_IDENTIFIER)]
+    dependencies:
+      - {package: StillhedgeKit, product: SharedModels}
+      - {package: StillhedgeKit, product: FilteringCore}
+      - {package: StillhedgeKit, product: DNSCore}
+      - {package: StillhedgeKit, product: Storage}
+      - {package: StillhedgeKit, product: FilterListManager}
+  Widgets:
+    type: app-extension
+    platform: iOS
+    sources: [Extensions/Widgets, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).widgets
+        APPLICATION_EXTENSION_API_ONLY: YES
+    info:
+      path: Extensions/Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, nl]
+        AppGroupIdentifier: $(APP_GROUP_IDENTIFIER)
+        AppBundleIdentifier: $(APP_BUNDLE_IDENTIFIER)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Extensions/Widgets/Widgets.entitlements
+      properties:
+        com.apple.security.application-groups: [$(APP_GROUP_IDENTIFIER)]
+    dependencies:
+      - {package: StillhedgeKit, product: SharedModels}
+      - {package: StillhedgeKit, product: Storage}
+  AppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/AppTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).tests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: Stillhedge
+  AppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/AppUITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).uitests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: Stillhedge
+schemes:
+  Stillhedge:
+    build:
+      targets: {Stillhedge: all}
+    test:
+      targets: [AppTests, AppUITests]

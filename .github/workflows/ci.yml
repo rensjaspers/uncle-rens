@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Packages on Linux
+    runs-on: ubuntu-latest
+    container: swift:6.4
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path Packages/StillhedgeKit
+
+  macos:
+    name: Packages on macOS
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path Packages/StillhedgeKit
+        env:
+          STILLHEDGE_LIVE_TESTS: "1"
+
+  ios:
+    name: App on the iOS Simulator
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select a simulator
+        run: |
+          udid=$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .key as $os | .value[] | select(.name | startswith("iPhone")) | {os: $os, udid}] | sort_by(.os) | last.udid')
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcodebuild -version
+      - name: Build and test
+        run: |
+          set -o pipefail
+          xcodebuild test -project Stillhedge.xcodeproj -scheme Stillhedge \
+            -destination "id=$UDID" -resultBundlePath Result.xcresult \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            | tee build.log | grep -E "error:|warning:|Test Suite|Test Case|✔|✘|BUILD|TEST|failed" \
+            || { grep -nE -A6 "error|SwiftCompile.*failed" build.log | tail -200; exit 1; }
+      - name: Test dark mode
+        run: |
+          set -o pipefail
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance dark
+          xcodebuild test-without-building -project Stillhedge.xcodeproj -scheme Stillhedge \
+            -destination "id=$UDID" -resultBundlePath Dark.xcresult -parallel-testing-enabled NO \
+            -only-testing:AppUITests/MainFlowTests/testShowsDarkMode | tee dark.log | grep -E "error:|Test Case|TEST"
+          grep -E "testShowsDarkMode.*passed" dark.log
+      - name: Export screenshots
+        if: always()
+        run: |
+          for result in Result Dark; do
+            xcrun xcresulttool export attachments --path "$result.xcresult" --output-path "Screenshots/$result" || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: Screenshots
+          if-no-files-found: ignore
+
+  release-build:
+    name: Release build for devices
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -o pipefail
+          xcodebuild build -project Stillhedge.xcodeproj -scheme Stillhedge -configuration Release \
+            -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO \
+            | tee build.log | grep -E "error:|warning:|BUILD|failed" \
+            || { grep -nE -A6 "error|SwiftCompile.*failed" build.log | tail -200; exit 1; }
